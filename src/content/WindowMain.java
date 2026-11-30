@@ -23,6 +23,7 @@ public class WindowMain extends JFrame {
     private ArchiveTable archiveTable;
 
     private OverlayPanel createPostOverlay;
+    private CreatePostForm postForm;
 
     public WindowMain(ContentManager manager, DatabaseMain db) {
         setTitle("Content Verst");
@@ -51,24 +52,23 @@ public class WindowMain extends JFrame {
             }
         });
 
-        JButton settingsBtn = new JButton("Настройки");
-        settingsBtn.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-
-            }
-        });
+//        JButton settingsBtn = new JButton("Настройки");
+//        settingsBtn.addActionListener(new ActionListener() {
+//            @Override
+//            public void actionPerformed(ActionEvent e) {
+//
+//            }
+//        });
 
         JButton addPostBtn = new JButton("Добавить пост");
         addPostBtn.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
+                postForm.prepareForCreate();
                 createPostOverlay.setVisible(true);
                 createPostOverlay.revalidate();
                 createPostOverlay.repaint();
             }
-
-
         });
 
         JButton updateBtn = new JButton("UPD");
@@ -84,7 +84,7 @@ public class WindowMain extends JFrame {
 
         JPanel rightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         rightPanel.add(updateBtn);
-        rightPanel.add(settingsBtn);
+        //rightPanel.add(settingsBtn);
 
         JPanel centerPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
         centerPanel.add(addPostBtn);
@@ -102,14 +102,29 @@ public class WindowMain extends JFrame {
         contentPanel.add(mainTable, "main");
         contentPanel.add(archiveTable, "archive");
 
-        CreatePostForm form = new CreatePostForm(() -> {
-            createPostOverlay.setVisible(false);
-            mainTable.refresh();
-        });
+        ServiceDB serviceDB = new ServiceDB();
 
-        createPostOverlay = new OverlayPanel(form);
+        CreatePostService createPostService = new CreatePostService(manager, serviceDB, db);
+
+        postForm = new CreatePostForm(createPostService, () -> {
+                    createPostOverlay.setVisible(false);
+                    mainTable.refresh();
+                    archiveTable.refresh();
+                }
+        );
+
+        createPostOverlay = new OverlayPanel(postForm);
+
         this.setGlassPane(createPostOverlay);
         createPostOverlay.setVisible(false);
+
+        mainTable.setOnEdit(this::openEditPostForm);
+        archiveTable.setOnEdit(this::openEditPostForm);
+
+        archiveTable.setOnDataChanged(() -> {
+            mainTable.refresh();
+            archiveTable.refresh();
+        });
 
         mainPanel.add(topPanel, BorderLayout.NORTH);
         mainPanel.add(contentPanel, BorderLayout.CENTER);
@@ -125,5 +140,17 @@ public class WindowMain extends JFrame {
                 }
             }
         });
+    }
+
+    private void openEditPostForm(ContentElement post) {
+        if (post == null) {
+            return;
+        }
+
+        postForm.fillForm(post);
+
+        createPostOverlay.setVisible(true);
+        createPostOverlay.revalidate();
+        createPostOverlay.repaint();
     }
 }

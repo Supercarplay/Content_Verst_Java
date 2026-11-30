@@ -7,12 +7,15 @@ import service.Content.ContentElement;
 import javax.swing.*;
 import javax.swing.table.*;
 import java.awt.*;
+import java.util.function.Consumer;
 
 public class ArchiveTable extends JPanel {
     private ContentManager manager;
     private PostTableModel tableModel;
     private JTable table;
     private ServiceDB serviceDB=new ServiceDB();
+    private Consumer<ContentElement> onEdit = post -> {};
+    private Runnable onDataChanged = () -> refresh();
     public ArchiveTable(ContentManager manager){
         this.manager=manager;
         tableModel=new PostTableModel(this.manager, 1);
@@ -27,7 +30,6 @@ public class ArchiveTable extends JPanel {
     }
 
     public void refresh() {
-
         tableModel.refresh(1);
         updateRowHeights();
     }
@@ -53,7 +55,7 @@ public class ArchiveTable extends JPanel {
         columnModel.getColumn(3).setCellRenderer(wrapRenderer);
         columnModel.getColumn(4).setCellRenderer(wrapRenderer);
 
-        table.getColumnModel().getColumn(6).setCellRenderer(new ButtonRenderer("↻"));
+        table.getColumnModel().getColumn(6).setCellRenderer(new ButtonRenderer("✎"));
         table.getColumnModel().getColumn(7).setCellRenderer(new ButtonRenderer("X"));
 
         table.addMouseListener(new java.awt.event.MouseAdapter() {
@@ -63,14 +65,18 @@ public class ArchiveTable extends JPanel {
                 int col = table.columnAtPoint(e.getPoint());
                 if (row < 0 || col < 0) return;
 
-                if (col == 6) {                       // Редактировать
-                    ContentElement post = tableModel.getRowAt(row);
-                    // открыть форму редактирования
-                } else if (col == 7) {                // Удалить
+                if (col == 6) {
+                    int modelRow = table.convertRowIndexToModel(row);
+                    ContentElement post = tableModel.getRowAt(modelRow);
+                    onEdit.accept(post);
+
+                } else if (col == 7) {
                     int answer = JOptionPane.showConfirmDialog(ArchiveTable.this,
                             "Удалить пост?", "Подтверждение", JOptionPane.YES_NO_OPTION);
                     if (answer == JOptionPane.YES_OPTION) {
-                        manager.remove(String.valueOf(row), serviceDB);
+                        int elementRow=table.convertRowIndexToModel(row);
+                        ContentElement element = tableModel.getRowAt(elementRow);
+                        manager.remove(element, serviceDB);
                         refresh();
                     }
                 }
@@ -120,5 +126,12 @@ public class ArchiveTable extends JPanel {
         }
     }
 
-
+    public void setOnEdit(Consumer<ContentElement> onEdit) {
+        this.onEdit = onEdit;
+    }
+    public void setOnDataChanged(Runnable onDataChanged) {
+        if (onDataChanged != null) {
+            this.onDataChanged = onDataChanged;
+        }
+    }
 }

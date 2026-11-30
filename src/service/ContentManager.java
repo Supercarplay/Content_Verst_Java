@@ -114,19 +114,13 @@ public class ContentManager {
         sortList();
     }
     /// Удаление элемента из памяти устройства
-    public void remove(String id, ServiceDB postManagerDB){
+    public void remove(ContentElement element, ServiceDB postManagerDB){
         try{
-            if (Integer.parseInt(id) < 0 || Integer.parseInt(id) >= contentElementsList.size()) {
-                throw new ContentManagerException();
-            }
-            ContentElement element = contentElementsList.get(Integer.parseInt(id));
             postManagerDB.delete(element);
-            contentElementsList.remove(Integer.parseInt(id));
+            contentElementsList.remove(element);
             sortList();
         } catch (NumberFormatException e) {
             IO.println("Ошибка: ID должен быть числом!");
-        }catch(ContentManagerException e){
-            IO.println(e.getMessage());
         }
     }
     /// Редактирование элемента в памяти устройства
@@ -157,5 +151,17 @@ public class ContentManager {
 
     public void clear() {
         contentElementsList.clear();
+    }
+
+    public void update(
+            ContentElement element,
+            ServiceDB serviceDB
+    ) {
+        if (element == null) {
+            return;
+        }
+
+        serviceDB.update(element);
+        sortList();
     }
 }

@@ -7,12 +7,14 @@ import service.Content.ContentElement;
 import javax.swing.*;
 import javax.swing.table.*;
 import java.awt.*;
+import java.util.function.Consumer;
 
 public class MainTable extends JPanel {
     private ContentManager manager;
     private PostTableModel tableModel;
     private JTable table;
     private ServiceDB serviceDB=new ServiceDB();
+    private Consumer<ContentElement> onEdit = post -> {};
     public MainTable(ContentManager manager){
         this.manager=manager;
         tableModel=new PostTableModel(this.manager, 0);
@@ -62,14 +64,18 @@ public class MainTable extends JPanel {
                 int col = table.columnAtPoint(e.getPoint());
                 if (row < 0 || col < 0) return;
 
-                if (col == 6) {                       // Редактировать
-                    ContentElement post = tableModel.getRowAt(row);
-                    // открыть форму редактирования
-                } else if (col == 7) {                // Удалить
+                if (col == 6) {
+                    int modelRow = table.convertRowIndexToModel(row);
+                    ContentElement post = tableModel.getRowAt(modelRow);
+
+                    onEdit.accept(post);
+                } else if (col == 7) {
                     int answer = JOptionPane.showConfirmDialog(MainTable.this,
                             "Удалить пост?", "Подтверждение", JOptionPane.YES_NO_OPTION);
                     if (answer == JOptionPane.YES_OPTION) {
-                        manager.remove(String.valueOf(row), serviceDB);
+                        int elementRow=table.convertRowIndexToModel(row);
+                        ContentElement element = tableModel.getRowAt(elementRow);
+                        manager.remove(element, serviceDB);
                         refresh();
                     }
                 }
@@ -119,5 +125,7 @@ public class MainTable extends JPanel {
         }
     }
 
-
+    public void setOnEdit(Consumer<ContentElement> onEdit) {
+        this.onEdit = onEdit;
+    }
 }
