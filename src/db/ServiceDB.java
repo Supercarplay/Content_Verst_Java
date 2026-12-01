@@ -1,5 +1,6 @@
 package db;
 
+import LogPack.Log;
 import service.Content.*;
 import service.*;
 
@@ -34,7 +35,7 @@ public class ServiceDB {
 
             int status=preparedStatementAdd.executeUpdate();
             if(status>0){
-                IO.println("Пост добавлен в базу данных!");
+                Log.logInfo("Пост добавлен в базу данных!");
                 try (ResultSet generatedKeys = preparedStatementAdd.getGeneratedKeys()) {
                     if (generatedKeys.next()) {
                         element.setIdDB(generatedKeys.getInt(1));
@@ -43,7 +44,11 @@ public class ServiceDB {
             }
 
         } catch (SQLException e) {
-            IO.println("Ошибка при сохранении в БД: " + e.getMessage());
+            Log.logError(
+                    "БД: ошибка добавления поста ID="
+                            + element.getIdDB()
+                            + ". " + e.getMessage()
+            );
         }
     }
     /// Обновление элемента базы данных на актуальные данные
@@ -76,12 +81,16 @@ public class ServiceDB {
 
             int status=preparedStatement.executeUpdate();
             if(status>0){
-                IO.println("Пост изменён!");
+                Log.logInfo("Пост добавлен");
             }else {
-                IO.println("Запись не найдена в БД!");
+                Log.logWarning("Запись не найдена в БД!");
             }
         } catch (SQLException e) {
-        IO.println("Ошибка при сохранении в БД: " + e.getMessage());
+            Log.logError(
+                    "БД: ошибка обновления поста ID="
+                            + element.getIdDB()
+                            + ". " + e.getMessage()
+            );
         }
     }
     /// Удаление элемента из базы данных по ID из БД, содержащийся в ContentElement каждого поста
@@ -96,12 +105,16 @@ public class ServiceDB {
 
             int status=preparedStatement.executeUpdate();
             if(status>0){
-                IO.println("Пост удалён из базы данных!");
+                Log.logInfo("Пост удалён из базы данных!");
             }else {
-                IO.println("Запись не найдена в БД или у вас нет прав на её удаление!");
+                Log.logWarning("Запись не найдена в БД или у вас нет прав на её удаление!");
             }
         } catch (SQLException e) {
-            IO.println("Ошибка при удалении из БД: " + e.getMessage());
+            Log.logError(
+                    "БД: ошибка удаления поста ID="
+                            + element.getIdDB()
+                            + ". " + e.getMessage()
+            );
         }
     }
     /// Выгрузка всех постов из базы данных
@@ -152,6 +165,7 @@ public class ServiceDB {
             }
         }catch (SQLException e){
             IO.println("Добавить посты в приложение не получилось! "+e.getMessage());
+            Log.logError("Добавить посты в приложение не получилось! "+e.getMessage());
         }
     }
 }

@@ -1,8 +1,7 @@
 package content;
 
 import content.GUI.*;
-import db.DatabaseMain;
-import db.ServiceDB;
+import db.*;
 import service.*;
 import service.Content.*;
 
@@ -12,6 +11,10 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Calendar;
+import java.util.Date;
 
 public class WindowMain extends JFrame {
     private CardLayout cardLayout;
@@ -23,6 +26,10 @@ public class WindowMain extends JFrame {
     private ArchiveTable archiveTable;
 
     private OverlayPanel createPostOverlay;
+    private CreatePostForm postForm;
+
+    private final JSpinner dateFromSpinner = createDateSpinner();
+    private final JSpinner dateToSpinner = createDateSpinner();
 
     public WindowMain(ContentManager manager, DatabaseMain db) {
         setTitle("Content Verst");
@@ -31,10 +38,14 @@ public class WindowMain extends JFrame {
         setLocationRelativeTo(null);
 
         mainPanel = new JPanel(new BorderLayout(0, 10));
-        mainPanel.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+        mainPanel.setBorder(
+                BorderFactory.createEmptyBorder(15, 15, 15, 15)
+        );
 
-        topPanel = new JPanel(new BorderLayout());
-        topPanel.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
+        topPanel = new JPanel(new BorderLayout(0, 10));
+        topPanel.setBorder(
+                BorderFactory.createEmptyBorder(5, 10, 5, 10)
+        );
 
         JButton archiveBtn = new JButton("Архив");
         archiveBtn.addActionListener(new ActionListener() {
@@ -47,15 +58,8 @@ public class WindowMain extends JFrame {
                     archiveBtn.setText("Архив");
                     cardLayout.show(contentPanel, "main");
                 }
-                archiveTable.refresh();
-            }
-        });
 
-        JButton settingsBtn = new JButton("Настройки");
-        settingsBtn.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-
+                refreshTables();
             }
         });
 
@@ -63,12 +67,11 @@ public class WindowMain extends JFrame {
         addPostBtn.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
+                postForm.prepareForCreate();
                 createPostOverlay.setVisible(true);
                 createPostOverlay.revalidate();
                 createPostOverlay.repaint();
             }
-
-
         });
 
         JButton updateBtn = new JButton("UPD");
@@ -77,21 +80,28 @@ public class WindowMain extends JFrame {
             public void actionPerformed(ActionEvent e) {
                 manager.clear();
                 new ServiceDB().loadAll(manager, db);
-                mainTable.refresh();
-                archiveTable.refresh();
+                refreshTables();
             }
         });
 
-        JPanel rightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        JPanel rightPanel = new JPanel(
+                new FlowLayout(FlowLayout.RIGHT, 10, 0)
+        );
         rightPanel.add(updateBtn);
-        rightPanel.add(settingsBtn);
 
-        JPanel centerPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+        JPanel centerPanel = new JPanel(
+                new FlowLayout(FlowLayout.CENTER, 0, 0)
+        );
         centerPanel.add(addPostBtn);
 
         topPanel.add(archiveBtn, BorderLayout.WEST);
         topPanel.add(centerPanel, BorderLayout.CENTER);
         topPanel.add(rightPanel, BorderLayout.EAST);
+
+        topPanel.add(
+                createDateFilterPanel(),
+                BorderLayout.SOUTH
+        );
 
         cardLayout = new CardLayout();
         contentPanel = new JPanel(cardLayout);
@@ -102,28 +112,129 @@ public class WindowMain extends JFrame {
         contentPanel.add(mainTable, "main");
         contentPanel.add(archiveTable, "archive");
 
-        CreatePostForm form = new CreatePostForm(() -> {
-            createPostOverlay.setVisible(false);
-            mainTable.refresh();
-        });
+        ServiceDB serviceDB = new ServiceDB();
 
-        createPostOverlay = new OverlayPanel(form);
-        this.setGlassPane(createPostOverlay);
+        CreatePostService createPostService =
+                new CreatePostService(
+                        manager,
+                        serviceDB,
+                        db
+                );
+
+        postForm = new CreatePostForm(
+                createPostService,
+                () -> {
+                    createPostOverlay.setVisible(false);
+                    refreshTables();
+                }
+        );
+
+        createPostOverlay = new OverlayPanel(postForm);
+
+        setGlassPane(createPostOverlay);
         createPostOverlay.setVisible(false);
+
+        mainTable.setOnEdit(this::openEditPostForm);
+        archiveTable.setOnEdit(this::openEditPostForm);
+
+        mainTable.setOnDataChanged(this::refreshTables);
+        archiveTable.setOnDataChanged(this::refreshTables);
 
         mainPanel.add(topPanel, BorderLayout.NORTH);
         mainPanel.add(contentPanel, BorderLayout.CENTER);
+
         setContentPane(mainPanel);
         cardLayout.show(contentPanel, "main");
 
-        this.addComponentListener(new ComponentAdapter() {
+        addComponentListener(new ComponentAdapter() {
             @Override
             public void componentResized(ComponentEvent e) {
-                if (mainTable != null || archiveTable!=null) {
-                    mainTable.refresh();
-                    archiveTable.refresh();
-                }
+                refreshTables();
             }
         });
+    }
+
+    private JPanel createDateFilterPanel() {
+        JPanel filterPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 0));
+
+        JLabel fromLabel = new JLabel("С:");
+        JLabel toLabel = new JLabel("По:");
+
+        JButton applyFilterButton = new JButton("Найти");
+        JButton clearFilterButton = new JButton("Сбросить");
+
+        applyFilterButton.addActionListener(e -> applyDateFilter());
+
+        clearFilterButton.addActionListener(e -> clearDateFilter());
+
+        filterPanel.add(fromLabel);
+        filterPanel.add(dateFromSpinner);
+
+        filterPanel.add(toLabel);
+        filterPanel.add(dateToSpinner);
+
+        filterPanel.add(applyFilterButton);
+        filterPanel.add(clearFilterButton);
+
+        return filterPanel;
+    }
+
+    private void applyDateFilter() {
+        LocalDate dateFrom = getDateFromSpinner(dateFromSpinner);
+        LocalDate dateTo = getDateFromSpinner(dateToSpinner);
+
+        if (dateFrom.isAfter(dateTo)) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Начальная дата не может быть позже конечной.",
+                    "Некорректный диапазон",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+
+        mainTable.setDateRange(dateFrom, dateTo);
+        archiveTable.setDateRange(dateFrom, dateTo);
+    }
+
+    private void clearDateFilter() {
+        mainTable.clearDateRange();
+        archiveTable.clearDateRange();
+    }
+
+    private static JSpinner createDateSpinner() {
+        SpinnerDateModel model = new SpinnerDateModel(new Date(), null, null, Calendar.DAY_OF_MONTH);
+        JSpinner spinner = new JSpinner(model);
+        spinner.setEditor(new JSpinner.DateEditor(spinner, "dd.MM.yyyy"));
+        spinner.setPreferredSize(new Dimension(110, 25));
+
+        return spinner;
+    }
+
+    private static LocalDate getDateFromSpinner(JSpinner spinner) {
+        Date value = (Date) spinner.getValue();
+        return value.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+    }
+
+    private void refreshTables() {
+        if (mainTable != null) {
+            mainTable.refresh();
+        }
+
+        if (archiveTable != null) {
+            archiveTable.refresh();
+        }
+    }
+
+    private void openEditPostForm(ContentElement post) {
+        if (post == null) {
+            return;
+        }
+
+        postForm.fillForm(post);
+
+        createPostOverlay.setVisible(true);
+        createPostOverlay.revalidate();
+        createPostOverlay.repaint();
     }
 }
